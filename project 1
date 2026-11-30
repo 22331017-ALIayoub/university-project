@@ -1,0 +1,257 @@
+import 'package:flutter/material.dart';
+import 'task.dart';
+
+void main() {
+  runApp(const TodoApp());
+}
+
+class TodoApp extends StatelessWidget {
+  const TodoApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'To-Do List',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
+        useMaterial3: true,
+      ),
+      home: const TodoHomePage(),
+    );
+  }
+}
+
+// The three filter options shown at the top of the screen.
+enum TaskFilter { all, completed, pending }
+
+class TodoHomePage extends StatefulWidget {
+  const TodoHomePage({super.key});
+
+  @override
+  State<TodoHomePage> createState() => _TodoHomePageState();
+}
+
+class _TodoHomePageState extends State<TodoHomePage> {
+  // All tasks are stored in memory in this list.
+  final List<Task> _tasks = [];
+
+  // The filter currently selected by the user.
+  TaskFilter _filter = TaskFilter.all;
+
+  // Returns only the tasks that match the selected filter.
+  List<Task> get _filteredTasks {
+    if (_filter == TaskFilter.completed) {
+      return _tasks.where((task) => task.isDone).toList();
+    } else if (_filter == TaskFilter.pending) {
+      return _tasks.where((task) => !task.isDone).toList();
+    }
+    return _tasks;
+  }
+
+  // CREATE: add a new task to the list.
+  void _addTask(String title, String description) {
+    setState(() {
+      _tasks.add(Task(title: title, description: description));
+    });
+  }
+
+  // EDIT: change the title and description of an existing task.
+  void _editTask(Task task, String newTitle, String newDescription) {
+    setState(() {
+      task.title = newTitle;
+      task.description = newDescription;
+    });
+  }
+
+  // UPDATE: mark a task as done or not done.
+  void _toggleTask(Task task) {
+    setState(() {
+      task.isDone = !task.isDone;
+    });
+  }
+
+  // DELETE: remove a task from the list.
+  void _deleteTask(Task task) {
+    setState(() {
+      _tasks.remove(task);
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Deleted "${task.title}"')),
+    );
+  }
+
+  // Shows a dialog used for both adding and editing a task.
+  // If [task] is null we are adding, otherwise we are editing.
+  void _showTaskDialog({Task? task}) {
+    final titleController = TextEditingController(text: task?.title ?? '');
+    final descriptionController =
+        TextEditingController(text: task?.description ?? '');
+
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: Text(task == null ? 'Add Task' : 'Edit Task'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: titleController,
+                autofocus: true,
+                decoration: const InputDecoration(labelText: 'Title'),
+              ),
+              TextField(
+                controller: descriptionController,
+                decoration:
+                    const InputDecoration(labelText: 'Description (optional)'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final title = titleController.text.trim();
+                final description = descriptionController.text.trim();
+
+                // Do not allow empty titles.
+                if (title.isEmpty) {
+                  return;
+                }
+
+                if (task == null) {
+                  _addTask(title, description);
+                } else {
+                  _editTask(task, title, description);
+                }
+                Navigator.pop(context);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // Asks the user to confirm before deleting a task.
+  void _confirmDelete(Task task) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Delete Task'),
+          content: Text('Are you sure you want to delete "${task.title}"?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context);
+                _deleteTask(task);
+              },
+              child: const Text('Delete', style: TextStyle(color: Colors.red)),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // Builds the row of filter buttons (All / Completed / Pending).
+  Widget _buildFilterButtons() {
+    return Padding(
+      padding: const EdgeInsets.all(8.0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          _filterChip('All', TaskFilter.all),
+          _filterChip('Completed', TaskFilter.completed),
+          _filterChip('Pending', TaskFilter.pending),
+        ],
+      ),
+    );
+  }
+
+  Widget _filterChip(String label, TaskFilter filter) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: _filter == filter,
+      onSelected: (_) {
+        setState(() {
+          _filter = filter;
+        });
+      },
+    );
+  }
+
+  // Builds one row in the list for a single task.
+  Widget _buildTaskTile(Task task) {
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: ListTile(
+        leading: Checkbox(
+          value: task.isDone,
+          onChanged: (_) => _toggleTask(task),
+        ),
+        title: Text(
+          task.title,
+          style: TextStyle(
+            decoration: task.isDone ? TextDecoration.lineThrough : null,
+          ),
+        ),
+        subtitle: task.description.isEmpty ? null : Text(task.description),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              icon: const Icon(Icons.edit),
+              onPressed: () => _showTaskDialog(task: task),
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete, color: Colors.red),
+              onPressed: () => _confirmDelete(task),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tasks = _filteredTasks;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('My To-Do List'),
+        backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+      ),
+      body: Column(
+        children: [
+          _buildFilterButtons(),
+          Expanded(
+            child: tasks.isEmpty
+                ? const Center(child: Text('No tasks here yet.'))
+                : ListView.builder(
+                    itemCount: tasks.length,
+                    itemBuilder: (context, index) {
+                      return _buildTaskTile(tasks[index]);
+                    },
+                  ),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => _showTaskDialog(),
+        child: const Icon(Icons.add),
+      ),
+    );
+  }
+}
